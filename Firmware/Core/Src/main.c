@@ -68,17 +68,28 @@ void Motor_Stop(void) {
 }
 
 void Motor_Drive(uint8_t direction, uint16_t speed) {
+    uint32_t compare;
+
     Motor_Stop(); // Her yön değişiminden önce güvenli duruş
+
+    // speed 0-1000 aralığında bir yüzde gibi kullanılıyor.
+    // 20 kHz için periyot 3199 olduğundan compare değerini ölçekle.
+    if(speed > 1000U)
+    {
+        speed = 1000U;
+    }
+
+    compare = ((uint32_t)speed * (htim2.Init.Period + 1U)) / 1000U;
 
     if(direction == 1) { // İLERİ
         HAL_GPIO_WritePin(GPIOA, GPIO_PIN_3, GPIO_PIN_SET);   // Sağ Alt Açık
         HAL_TIM_PWM_Start(&htim2, TIM_CHANNEL_1);            // Sol Üst PWM
-        __HAL_TIM_SET_COMPARE(&htim2, TIM_CHANNEL_1, speed);
+        __HAL_TIM_SET_COMPARE(&htim2, TIM_CHANNEL_1, compare);
     }
     else if(direction == 2) { // GERİ
         HAL_GPIO_WritePin(GPIOA, GPIO_PIN_2, GPIO_PIN_SET);   // Sol Alt Açık
         HAL_TIM_PWM_Start(&htim2, TIM_CHANNEL_2);            // Sağ Üst PWM
-        __HAL_TIM_SET_COMPARE(&htim2, TIM_CHANNEL_2, speed);
+        __HAL_TIM_SET_COMPARE(&htim2, TIM_CHANNEL_2, compare);
     }
 }
 
@@ -159,7 +170,9 @@ void SystemClock_Config(void)
   RCC_OscInitStruct.OscillatorType = RCC_OSCILLATORTYPE_HSI;
   RCC_OscInitStruct.HSIState = RCC_HSI_ON;
   RCC_OscInitStruct.HSICalibrationValue = RCC_HSICALIBRATION_DEFAULT;
-  RCC_OscInitStruct.PLL.PLLState = RCC_PLL_NONE;
+  RCC_OscInitStruct.PLL.PLLState = RCC_PLL_ON;
+  RCC_OscInitStruct.PLL.PLLSource = RCC_PLLSOURCE_HSI_DIV2;
+  RCC_OscInitStruct.PLL.PLLMUL = RCC_PLL_MUL16; // 8 MHz / 2 * 16 = 64 MHz
   if (HAL_RCC_OscConfig(&RCC_OscInitStruct) != HAL_OK)
   {
     Error_Handler();
@@ -169,12 +182,12 @@ void SystemClock_Config(void)
   */
   RCC_ClkInitStruct.ClockType = RCC_CLOCKTYPE_HCLK|RCC_CLOCKTYPE_SYSCLK
                               |RCC_CLOCKTYPE_PCLK1|RCC_CLOCKTYPE_PCLK2;
-  RCC_ClkInitStruct.SYSCLKSource = RCC_SYSCLKSOURCE_HSI;
+  RCC_ClkInitStruct.SYSCLKSource = RCC_SYSCLKSOURCE_PLLCLK;
   RCC_ClkInitStruct.AHBCLKDivider = RCC_SYSCLK_DIV1;
-  RCC_ClkInitStruct.APB1CLKDivider = RCC_HCLK_DIV1;
+  RCC_ClkInitStruct.APB1CLKDivider = RCC_HCLK_DIV2; // PCLK1 en fazla 36 MHz
   RCC_ClkInitStruct.APB2CLKDivider = RCC_HCLK_DIV1;
 
-  if (HAL_RCC_ClockConfig(&RCC_ClkInitStruct, FLASH_LATENCY_0) != HAL_OK)
+  if (HAL_RCC_ClockConfig(&RCC_ClkInitStruct, FLASH_LATENCY_2) != HAL_OK)
   {
     Error_Handler();
   }
@@ -199,9 +212,10 @@ static void MX_TIM2_Init(void)
 
   /* USER CODE END TIM2_Init 1 */
   htim2.Instance = TIM2;
-  htim2.Init.Prescaler = 72;
+  // 64 MHz timer saati / (0+1) / (3199+1) = 20 kHz PWM
+  htim2.Init.Prescaler = 0;
   htim2.Init.CounterMode = TIM_COUNTERMODE_UP;
-  htim2.Init.Period = 1000;
+  htim2.Init.Period = 3199;
   htim2.Init.ClockDivision = TIM_CLOCKDIVISION_DIV1;
   htim2.Init.AutoReloadPreload = TIM_AUTORELOAD_PRELOAD_DISABLE;
   if (HAL_TIM_PWM_Init(&htim2) != HAL_OK)
